@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Медиа-пайплайн и галерея (4.2)</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 960px;
+      margin: 24px auto;
+      padding: 0 16px;
+      color: #1f1f1f;
+      background: #fafafa;
+    }
+    form {
+      background: #ffffff;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 16px;
+      display: grid;
+      gap: 12px;
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 14px;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+    button {
+      padding: 8px 14px;
+      cursor: pointer;
+      border: 1px solid #1f1f1f;
+      border-radius: 6px;
+      background: #1f1f1f;
+      color: #fff;
+    }
+    button.secondary {
+      background: #fff;
+      color: #1f1f1f;
+    }
+    #errorBox {
+      min-height: 20px;
+      color: #b91c1c;
+      font-weight: bold;
+      margin-bottom: 16px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .card img {
+      width: 100%;
+      height: 180px;
+      object-fit: cover;
+      border-radius: 6px;
+      background: #eee;
+    }
+    .meta {
+      font-size: 13px;
+      color: #444;
+      line-height: 1.4;
+    }
+    .actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: auto;
+      padding-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Загрузка и оптимизация изображений</h1>
+
+  <form id="uploadForm">
+    <label>
+      Файл изображения (JPEG, PNG, WebP — до 5 МБ):
+      <input type="file" id="imageInput" name="image" required />
+    </label>
+
+    <label>
+      Текст водяного знака (до 30 символов, необязательно):
+      <input type="text" id="watermarkInput" name="watermark" maxlength="30" placeholder="Например: Demo Watermark" />
+    </label>
+
+    <label>
+      Качество WebP: <strong id="qualityValue">80</strong>
+      <input type="range" id="qualityInput" name="quality" min="30" max="95" value="80" />
+    </label>
+
+    <div class="row">
+      <button type="submit" id="submitBtn">Загрузить</button>
+    </div>
+  </form>
+
+  <div id="errorBox" role="alert"></div>
+
+  <h2>Галерея</h2>
+  <div id="gallery" class="grid"></div>
+
+  <script>
+    const uploadForm = document.getElementById('uploadForm');
+    const imageInput = document.getElementById('imageInput');
+    const watermarkInput = document.getElementById('watermarkInput');
+    const qualityInput = document.getElementById('qualityInput');
+    const qualityValue = document.getElementById('qualityValue');
+    const submitBtn = document.getElementById('submitBtn');
+    const errorBox = document.getElementById('errorBox');
+    const gallery = document.getElementById('gallery');
+
+    qualityInput.addEventListener('input', () => {
+      qualityValue.textContent = qualityInput.value;
+    });
+
+    function formatKb(bytes) {
+      return `${(bytes / 1024).toFixed(1)} КБ`;
+    }
+
+    function renderGallery(items) {
+      gallery.textContent = '';
+
+      if (!Array.isArray(items) || items.length === 0) {
+        const empty = document.createElement('p');
+        empty.textContent = 'Пока нет загруженных изображений.';
+        gallery.appendChild(empty);
+        return;
+      }
+
+      for (const item of items) {
+        const card = document.createElement('div');
+        card.className = 'card';
+
+        const img = document.createElement('img');
+        img.src = item.thumbUrl;
+        img.alt = `Превью ${item.id}`;
+
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+
+        const fmtLine = document.createElement('div');
+        fmtLine.textContent = `Формат: ${item.originalFormat} (${item.width}×${item.height})`;
+
+        const sizeLine = document.createElement('div');
+        sizeLine.textContent = `Вес: ${formatKb(item.originalSize)} → ${formatKb(item.processedSize)} (${item.savingsPercent}% экономии)`;
+
+        const wmLine = document.createElement('div');
+        wmLine.textContent = item.watermarkText
+          ? `Водяной знак: ${item.watermarkText}`
+          : 'Водяной знак: нет';
+
+        meta.append(fmtLine, sizeLine, wmLine);
+
+        const actions = document.createElement('div');
+        actions.className = 'actions';
+
+        const fullLink = document.createElement('a');
+        fullLink.href = item.fullUrl;
+        fullLink.target = '_blank';
+        fullLink.rel = 'noopener noreferrer';
+        fullLink.textContent = 'Открыть full.webp';
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'secondary';
+        delBtn.textContent = 'Удалить';
+        delBtn.dataset.id = item.id;
+
+        actions.append(fullLink, delBtn);
+        card.append(img, meta, actions);
+        gallery.appendChild(card);
+      }
+    }
+
+    async function loadImages() {
+      const res = await fetch('/api/images');
+      if (!res.ok) {
+        throw new Error('Не удалось загрузить список изображений');
+      }
+      const items = await res.json();
+      renderGallery(items);
+    }
+
+    uploadForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      errorBox.textContent = '';
+
+      const file = imageInput.files?.[0];
+      if (!file) {
+        errorBox.textContent = 'Выберите файл перед отправкой.';
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append('image', file);
+      formData.append('watermark', watermarkInput.value);
+      formData.append('quality', qualityInput.value);
+
+      submitBtn.disabled = true;
+      try {
+        const res = await fetch('/api/images', {
+          method: 'POST',
+          body: formData
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          errorBox.textContent = data.error || `Ошибка (${res.status})`;
+          return;
+        }
+
+        uploadForm.reset();
+        qualityValue.textContent = qualityInput.value;
+        await loadImages();
+      } catch (err) {
+        errorBox.textContent = 'Ошибка сети при загрузке файла.';
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    gallery.addEventListener('click', async (event) => {
+      const btn = event.target.closest('button[data-id]');
+      if (!btn) return;
+
+      const id = btn.dataset.id;
+      errorBox.textContent = '';
+      btn.disabled = true;
+
+      try {
+        const res = await fetch(`/api/images/${encodeURIComponent(id)}`, {
+          method: 'DELETE'
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          errorBox.textContent = data.error || `Ошибка удаления (${res.status})`;
+          btn.disabled = false;
+          return;
+        }
+        await loadImages();
+      } catch {
+        errorBox.textContent = 'Ошибка сети при удалении.';
+        btn.disabled = false;
+      }
+    });
+
+    loadImages().catch((err) => {
+      errorBox.textContent = err.message;
+    });
+  </script>
+</body>
+</html>
